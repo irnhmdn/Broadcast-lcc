@@ -1,0 +1,1311 @@
+ <!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LCC Scoreboard Pro — Firebase Real-Time & Buzzer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <!-- Firebase SDK (Compat Version agar mudah dijalankan di 1 file HTML) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <style>
+    /* ==========================================================================
+       1. VARIABLES & RESET
+       ========================================================================== */
+    :root {
+      --bg-app: #090d16;
+      --bg-panel: #111827;
+      --bg-card: #1f2937;
+      --bg-input: #0f172a;
+      --border: #2d3748;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      font-family: var(--font);
+      background: var(--bg-app);
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    body.overlay-mode {
+      background: transparent !important;
+      overflow: hidden !important;
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+
+    /* ==========================================================================
+       2. ADMIN LAYOUT (DUAL VIEW: DESKTOP & HP)
+       ========================================================================== */
+    #admin-app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+    }
+
+    .topbar {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      font-weight: 900;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      background: var(--primary);
+      color: #fff;
+      font-size: 10px;
+      padding: 3px 7px;
+      border-radius: 5px;
+      font-weight: 800;
+    }
+
+    .sync-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 99px;
+      background: rgba(245, 158, 11, 0.15);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+    .sync-pill.online {
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+    .sync-pill.error {
+      background: rgba(239, 68, 68, 0.15);
+      color: #f87171;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .mode-switch {
+      display: flex;
+      gap: 4px;
+      background: var(--bg-input);
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .mode-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 390px 1fr;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: var(--bg-input);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .tab-btn {
+      padding: 11px 6px;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .tab-btn.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+      background: rgba(59, 130, 246, 0.08);
+    }
+
+    .tab-panel {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+      padding-bottom: 28px;
+    }
+
+    .tab-panel.active {
+      display: flex;
+    }
+
+    /* Mobile Bottom Nav */
+    .mobile-nav {
+      display: none;
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+      grid-template-columns: repeat(2, 1fr);
+      flex-shrink: 0;
+    }
+
+    .mobile-nav-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 12px 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .mobile-nav-btn.active {
+      color: var(--primary);
+      background: rgba(59, 130, 246, 0.12);
+    }
+
+    /* Breakpoint HP & Tablet */
+    @media (max-width: 900px) {
+      .workspace {
+        display: flex;
+        flex-direction: column;
+      }
+      .sidebar, .stage {
+        display: none;
+        width: 100%;
+        height: 100%;
+        border: none;
+      }
+      .workspace[data-mview="control"] .sidebar { display: flex; }
+      .workspace[data-mview="preview"] .stage { display: flex; }
+      .mobile-nav { display: grid; }
+    }
+
+    /* ==========================================================================
+       3. CONTROLS, CARDS & NAVIGATOR PAD
+       ========================================================================== */
+    .box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .box-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+
+    label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    input[type="text"], input[type="number"], select {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+
+    input[type="color"] {
+      width: 100%;
+      height: 34px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px;
+      cursor: pointer;
+    }
+
+    input[type="file"] {
+      font-size: 11px;
+      color: var(--muted);
+      width: 100%;
+    }
+
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-warning { background: var(--warning); color: #000; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-ghost { background: var(--bg-input); border-color: var(--border); color: var(--text); }
+    .btn-sm { padding: 5px 8px; font-size: 11px; }
+
+    .team-ctrl {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .team-ctrl-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .team-ctrl-name {
+      font-size: 13px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .team-ctrl-score {
+      font-size: 22px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+    }
+
+    /* D-Pad Navigator */
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 52px);
+      grid-template-rows: repeat(3, 44px);
+      gap: 6px;
+      justify-content: center;
+      margin: 4px 0;
+    }
+
+    .dpad-btn {
+      background: var(--bg-input);
+      border: 1px solid #475569;
+      color: #fff;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .dpad-btn:active {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+
+    .dpad-center {
+      background: #1e293b;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* ==========================================================================
+       4. PREVIEW STAGE & 1920x1080 OVERLAY CANVAS
+       ========================================================================== */
+    .stage {
+      background: #060911;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .stage-bar {
+      padding: 8px 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .stage-viewport {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow: hidden;
+    }
+
+    .fit-box {
+      position: relative;
+      overflow: hidden;
+      border: 2px solid #334155;
+      background-color: #0b1120;
+      background-image:
+        linear-gradient(45deg, #131c31 25%, transparent 25%),
+        linear-gradient(-45deg, #131c31 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #131c31 75%),
+        linear-gradient(-45deg, transparent 75%, #131c31 75%);
+      background-size: 32px 32px;
+      background-position: 0 0, 0 16px, 16px -16px, -16px 0;
+      flex-shrink: 0;
+    }
+
+    .scaler {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1920px;
+      height: 1080px;
+      transform-origin: top left;
+    }
+
+    body.overlay-mode .fit-box {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 1920px !important;
+      height: 1080px !important;
+      border: none !important;
+      background: transparent !important;
+    }
+
+    body.overlay-mode .scaler {
+      transform: none !important;
+    }
+
+    .canvas-1080 {
+      width: 1920px;
+      height: 1080px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Timer: Angka Putih Bersih Tanpa Kotak */
+    .ov-timer {
+      position: absolute;
+      color: #ffffff;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      text-shadow: 0 6px 24px rgba(0, 0, 0, 0.85), 0 2px 6px rgba(0, 0, 0, 0.9);
+      transform: translate(-50%, -50%);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .ov-groups {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: grid;
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    .ov-card {
+      background: rgba(15, 23, 42, 0.9);
+      border: 3px solid #38bdf8;
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 16px 20px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+    }
+
+    .ov-card-name {
+      font-weight: 800;
+      color: #f8fafc;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 6px;
+    }
+
+    .ov-card-score {
+      font-weight: 900;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      text-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+    }
+
+    .ov-groups.mode-bottom .ov-card {
+      padding: 12px 16px;
+      border-radius: 14px;
+    }
+
+    .ov-groups.mode-full .ov-card {
+      padding: 28px 24px;
+      border-radius: 24px;
+      border-width: 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ========================================================================
+       ADMIN PANEL (RESPONSIVE HP & DESKTOP)
+       ======================================================================== -->
+  <div id="admin-app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="badge">LIVE</span>
+        <span>LCC SCOREBOARD</span>
+        <span class="sync-pill" id="sync-status">⏳ Menghubungkan...</span>
+      </div>
+
+      <div class="mode-switch">
+        <button class="mode-btn active" id="btn-mode-bottom">Bottom</button>
+        <button class="mode-btn" id="btn-mode-full">Layar Penuh</button>
+      </div>
+
+      <div style="display:flex; gap:6px;">
+        <button class="btn btn-primary btn-sm" id="btn-open-overlay">📺 Buka Overlay</button>
+        <button class="btn btn-danger btn-sm" id="btn-reset-all">↺ Reset</button>
+      </div>
+    </header>
+
+    <div class="workspace" id="workspace" data-mview="control">
+      <!-- SIDEBAR KONTROL -->
+      <aside class="sidebar">
+        <nav class="tabs">
+          <button class="tab-btn active" data-tab="t-score">⚡ Skor & Timer</button>
+          <button class="tab-btn" data-tab="t-teams">👥 Tim</button>
+          <button class="tab-btn" data-tab="t-nav">🧭 Navigator</button>
+        </nav>
+
+        <!-- TAB 1: SKOR, TIMER & BUZZER -->
+        <div class="tab-panel active" id="t-score">
+          <div class="box">
+            <div class="box-title">
+              <span>⏱️ Timer & Bel Habis</span>
+              <span id="admin-timer-text" style="color:#fff; font-size:15px; font-weight:900;">01:00</span>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label>Menit</label>
+                <input type="number" id="in-min" min="0" max="99" value="1">
+              </div>
+              <div>
+                <label>Detik</label>
+                <input type="number" id="in-sec" min="0" max="59" value="0">
+              </div>
+            </div>
+            <div class="grid-4">
+              <button class="btn btn-success btn-sm" id="t-start">▶ Start</button>
+              <button class="btn btn-warning btn-sm" id="t-pause">⏸ Pause</button>
+              <button class="btn btn-primary btn-sm" id="t-resume">⏯ Lanjut</button>
+              <button class="btn btn-ghost btn-sm" id="t-reset">⏹ Reset</button>
+            </div>
+            <!-- PENGATURAN SUARA BEL / BUZZER -->
+            <div style="border-top:1px solid var(--border); padding-top:8px; display:flex; flex-direction:column; gap:8px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer; color:#e2e8f0;">
+                  <input type="checkbox" id="chk-sound" checked> Aktifkan Suara Bel
+                </label>
+                <button class="btn btn-warning btn-sm" id="btn-test-bell">🔊 Tes Bel</button>
+              </div>
+              <div>
+                <label>Upload Buzzer Custom (MP3/WAV maks. 500KB, opsional)</label>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <input type="file" id="in-bell-file" accept="audio/*">
+                  <button class="btn btn-ghost btn-sm" id="btn-clear-bell">Default</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="box">
+            <div class="box-title">
+              <span>🎯 Pengaturan Poin Custom</span>
+              <button class="btn btn-ghost btn-sm" id="btn-undo">↩ Undo</button>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label>Poin Tambah (+)</label>
+                <input type="number" id="in-inc" value="10" step="1">
+              </div>
+              <div>
+                <label>Poin Kurang (-)</label>
+                <input type="number" id="in-dec" value="5" step="1">
+              </div>
+            </div>
+          </div>
+
+          <div class="box">
+            <div class="box-title">
+              <span>📊 Kontrol Skor Grup</span>
+              <button class="btn btn-danger btn-sm" id="btn-reset-scores">Reset 0</button>
+            </div>
+            <div id="score-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+        </div>
+
+        <!-- TAB 2: CUSTOM JUMLAH TIM -->
+        <div class="tab-panel" id="t-teams">
+          <div class="box">
+            <div class="box-title">
+              <span>👥 Kelola Jumlah Tim</span>
+              <span id="team-count-badge" style="color:#38bdf8;">3 Tim</span>
+            </div>
+            <button class="btn btn-success" id="btn-add-team">+ Tambah Tim Baru</button>
+            <div id="teams-editor" style="display:flex; flex-direction:column; gap:10px;"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: NAVIGATOR POSISI OVERLAY -->
+        <div class="tab-panel" id="t-nav">
+          <div class="box">
+            <div class="box-title">
+              <span>🧭 Navigator Posisi Overlay</span>
+              <button class="btn btn-ghost btn-sm" id="btn-reset-pos">Reset Posisi</button>
+            </div>
+
+            <div class="grid-2">
+              <div>
+                <label>Pilih Elemen</label>
+                <select id="nav-target">
+                  <option value="timer">Timer</option>
+                  <option value="groups">Grup & Skor</option>
+                </select>
+              </div>
+              <div>
+                <label>Langkah Geser (px)</label>
+                <input type="number" id="nav-step" value="20" min="1" max="200">
+              </div>
+            </div>
+
+            <div class="dpad">
+              <div></div>
+              <button class="dpad-btn" data-dir="up" title="Geser Atas">▲</button>
+              <div></div>
+              <button class="dpad-btn" data-dir="left" title="Geser Kiri">◀</button>
+              <button class="dpad-btn dpad-center" data-dir="center" title="Tengah Horizontal">◎</button>
+              <button class="dpad-btn" data-dir="right" title="Geser Kanan">▶</button>
+              <div></div>
+              <button class="dpad-btn" data-dir="down" title="Geser Bawah">▼</button>
+              <div></div>
+            </div>
+
+            <div class="grid-2">
+              <div>
+                <label>Posisi X (px)</label>
+                <input type="number" id="nav-x">
+              </div>
+              <div>
+                <label>Posisi Y (px)</label>
+                <input type="number" id="nav-y">
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div>
+                <label id="nav-w-label">Lebar Area (px)</label>
+                <input type="number" id="nav-w">
+              </div>
+              <div>
+                <label id="nav-s-label">Ukuran Teks (px)</label>
+                <input type="number" id="nav-scale">
+              </div>
+            </div>
+
+            <div class="grid-2" style="margin-top:4px;">
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer; color:#e2e8f0;">
+                <input type="checkbox" id="chk-show-timer" checked> Tampilkan Timer
+              </label>
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer; color:#e2e8f0;">
+                <input type="checkbox" id="chk-show-groups" checked> Tampilkan Grup
+              </label>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- LIVE PREVIEW 16:9 -->
+      <main class="stage">
+        <div class="stage-bar">
+          <strong style="color:#38bdf8;">PREVIEW 1920 × 1080 (Transparan OBS)</strong>
+          <span style="color:#94a3b8; font-size:11px;">Sinkronisasi Firestore</span>
+        </div>
+        <div class="stage-viewport" id="viewport">
+          <div class="fit-box" id="fit-box">
+            <div class="scaler" id="scaler">
+              <div class="canvas-1080" id="preview-canvas"></div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- MOBILE BOTTOM NAV -->
+    <nav class="mobile-nav">
+      <button class="mobile-nav-btn active" data-mview="control">🎛️ Panel Kontrol</button>
+      <button class="mobile-nav-btn" data-mview="preview">📺 Preview Overlay</button>
+    </nav>
+  </div>
+
+  <!-- STANDALONE OVERLAY (?mode=overlay) -->
+  <div id="overlay-app" style="display:none;">
+    <div class="fit-box">
+      <div class="scaler">
+        <div class="canvas-1080" id="overlay-canvas"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ----------------------------------------------------------------------
+         1. INISIALISASI FIREBASE FIRESTORE
+         ---------------------------------------------------------------------- */
+      const firebaseConfig = {
+        apiKey: "AIzaSyAfsn8kyYJx1Lz-fQTHHW9h8iolbbNrC0U",
+        authDomain: "lcc-pd-smpqlp.firebaseapp.com",
+        projectId: "lcc-pd-smpqlp",
+        storageBucket: "lcc-pd-smpqlp.firebasestorage.app",
+        messagingSenderId: "629057866517",
+        appId: "1:629057866517:web:4f7c658b1b6ac4ea78f71c"
+      };
+
+      firebase.initializeApp(firebaseConfig);
+      const db = firebase.firestore();
+      const docRef = db.collection('lcc_scoreboard').doc('live_state');
+
+      const STORAGE_KEY = 'LCC_SIMPLE_STATE_FB_V1';
+      const isOverlay = new URLSearchParams(window.location.search).get('mode') === 'overlay';
+
+      function defaultState() {
+        return {
+          mode: 'bottom',
+          inc: 10,
+          dec: 5,
+          showTimer: true,
+          showGroups: true,
+          soundEnabled: true,
+          customBell: '',
+          bellTriggerId: 0,
+          history: [],
+          timer: {
+            initial: 60,
+            remaining: 60,
+            running: false,
+            endTs: null,
+            bellPlayed: false
+          },
+          pos: {
+            timer: { x: 960, y: 120, size: 110 },
+            bottom: { x: 960, y: 940, w: 1800, scale: 100 },
+            full: { x: 960, y: 580, w: 1700, scale: 100 }
+          },
+          teams: [
+            { id: 't1', name: 'TIM A', score: 0, color: '#ef4444' },
+            { id: 't2', name: 'TIM B', score: 0, color: '#3b82f6' },
+            { id: 't3', name: 'TIM C', score: 0, color: '#10b981' }
+          ]
+        };
+      }
+
+      let state = defaultState();
+      let selectedNav = 'timer';
+      let lastBellTriggerSeen = 0;
+      let saveTimeout = null;
+
+      function setSyncStatus(type, text) {
+        const el = document.getElementById('sync-status');
+        if (!el) return;
+        el.className = 'sync-pill ' + type;
+        el.textContent = text;
+      }
+
+      // Simpan ke localStorage & kirim ke Firestore (dengan debounce ringan agar hemat kuota write)
+      function saveAndSync(immediate = false) {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+        renderOverlay();
+
+        const pushToCloud = () => {
+          docRef.set(state)
+            .then(() => setSyncStatus('online', '● Firestore Online'))
+            .catch((err) => {
+              console.error('Firestore write error:', err);
+              setSyncStatus('error', '● Error Rules / Koneksi');
+            });
+        };
+
+        if (immediate) {
+          clearTimeout(saveTimeout);
+          pushToCloud();
+        } else {
+          clearTimeout(saveTimeout);
+          saveTimeout = setTimeout(pushToCloud, 180);
+        }
+      }
+
+      // Dengarkan perubahan real-time dari Firestore (antar HP ↔ Laptop ↔ OBS)
+      docRef.onSnapshot((snap) => {
+        if (snap.exists) {
+          const remote = snap.data();
+          state = { ...defaultState(), ...remote };
+
+          // Jika ada trigger bunyi bel baru dari Admin
+          if (remote.bellTriggerId && remote.bellTriggerId !== lastBellTriggerSeen) {
+            if (lastBellTriggerSeen !== 0) {
+              playBuzzer();
+            }
+            lastBellTriggerSeen = remote.bellTriggerId;
+          }
+
+          renderOverlay();
+          if (!isOverlay) syncUI();
+          setSyncStatus('online', '● Firestore Online');
+        } else if (!isOverlay) {
+          // Dokumen belum ada di Firestore: buat pertama kali
+          saveAndSync(true);
+        }
+      }, (err) => {
+        console.error('Firestore listen error:', err);
+        setSyncStatus('error', '● Cek Rules / Internet');
+      });
+
+      /* ----------------------------------------------------------------------
+         2. AUDIO BELL / BUZZER ENGINE (WEB AUDIO API + CUSTOM MP3/WAV)
+         ---------------------------------------------------------------------- */
+      let audioCtx = null;
+
+      function playBuzzer() {
+        if (!state.soundEnabled) return;
+
+        if (state.customBell) {
+          try {
+            const a = new Audio(state.customBell);
+            a.currentTime = 0;
+            a.play().catch(() => {});
+            return;
+          } catch {}
+        }
+
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+
+          const now = audioCtx.currentTime;
+          [0, 0.28, 0.56].forEach((offset) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(620, now + offset);
+            osc.frequency.exponentialRampToValueAtTime(440, now + offset + 0.22);
+
+            gain.gain.setValueAtTime(0.001, now + offset);
+            gain.gain.exponentialRampToValueAtTime(0.32, now + offset + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.24);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.25);
+          });
+        } catch (err) {
+          console.warn('Audio gagal diputar:', err);
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         3. TIMER ENGINE
+         ---------------------------------------------------------------------- */
+      function getRemaining() {
+        if (!state.timer.running || !state.timer.endTs) {
+          return Math.max(0, Math.ceil(state.timer.remaining));
+        }
+        return Math.max(0, Math.ceil((state.timer.endTs - Date.now()) / 1000));
+      }
+
+      function fmt(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      setInterval(() => {
+        const rem = getRemaining();
+        const text = fmt(rem);
+        const adminT = document.getElementById('admin-timer-text');
+        if (adminT) adminT.textContent = text;
+        const ovT = document.querySelector('.ov-timer');
+        if (ovT) ovT.textContent = text;
+
+        if (state.timer.running && rem === 0 && !isOverlay) {
+          state.timer.running = false;
+          state.timer.remaining = 0;
+          state.timer.endTs = null;
+          if (!state.timer.bellPlayed) {
+            state.timer.bellPlayed = true;
+            state.bellTriggerId = Date.now();
+            lastBellTriggerSeen = state.bellTriggerId;
+            playBuzzer();
+          }
+          saveAndSync(true);
+        }
+      }, 200);
+
+      /* ----------------------------------------------------------------------
+         4. RENDER OVERLAY
+         ---------------------------------------------------------------------- */
+      function esc(str) {
+        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      function renderOverlay() {
+        const container = isOverlay
+          ? document.getElementById('overlay-canvas')
+          : document.getElementById('preview-canvas');
+        if (!container) return;
+
+        const tp = state.pos.timer;
+        const gp = state.mode === 'full' ? state.pos.full : state.pos.bottom;
+        const count = Math.max(1, state.teams.length);
+        const cols = state.mode === 'full'
+          ? (count <= 3 ? count : Math.ceil(Math.sqrt(count)))
+          : count;
+
+        const scaleFactor = (gp.scale || 100) / 100;
+        const nameSize = (state.mode === 'full' ? 38 : 26) * scaleFactor;
+        const scoreSize = (state.mode === 'full' ? 110 : 58) * scaleFactor;
+
+        container.innerHTML = `
+          ${state.showTimer ? `
+            <div class="ov-timer" style="left:${tp.x}px; top:${tp.y}px; font-size:${tp.size}px;">
+              ${fmt(getRemaining())}
+            </div>
+          ` : ''}
+
+          ${state.showGroups ? `
+            <div class="ov-groups mode-${state.mode}"
+                 style="left:${gp.x}px; top:${gp.y}px; width:${gp.w}px; grid-template-columns: repeat(${cols}, minmax(0, 1fr));">
+              ${state.teams.map((t) => `
+                <div class="ov-card" style="border-color:${t.color}; background: linear-gradient(180deg, ${t.color}33 0%, rgba(15,23,42,0.92) 60%);">
+                  <div class="ov-card-name" style="font-size:${nameSize}px;">${esc(t.name)}</div>
+                  <div class="ov-card-score" style="font-size:${scoreSize}px;">${t.score}</div>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+        `;
+      }
+
+      /* ----------------------------------------------------------------------
+         5. AUTO-SCALE PREVIEW (DESKTOP & HP)
+         ---------------------------------------------------------------------- */
+      function updateScale() {
+        const vp = document.getElementById('viewport');
+        const fit = document.getElementById('fit-box');
+        const sc = document.getElementById('scaler');
+        if (!vp || !fit || !sc || isOverlay) return;
+        const s = Math.min((vp.clientWidth - 24) / 1920, (vp.clientHeight - 24) / 1080, 1);
+        fit.style.width = Math.round(1920 * s) + 'px';
+        fit.style.height = Math.round(1080 * s) + 'px';
+        sc.style.transform = `scale(${s})`;
+      }
+      window.addEventListener('resize', updateScale);
+
+      /* ----------------------------------------------------------------------
+         6. ADMIN UI & NAVIGATOR
+         ---------------------------------------------------------------------- */
+      function syncUI() {
+        document.getElementById('btn-mode-bottom').classList.toggle('active', state.mode === 'bottom');
+        document.getElementById('btn-mode-full').classList.toggle('active', state.mode === 'full');
+        document.getElementById('in-inc').value = state.inc;
+        document.getElementById('in-dec').value = state.dec;
+        document.getElementById('chk-show-timer').checked = state.showTimer;
+        document.getElementById('chk-show-groups').checked = state.showGroups;
+        document.getElementById('chk-sound').checked = state.soundEnabled;
+        document.getElementById('team-count-badge').textContent = `${state.teams.length} Tim`;
+
+        const sl = document.getElementById('score-list');
+        sl.innerHTML = state.teams.map((t) => `
+          <div class="team-ctrl" style="border-left:4px solid ${t.color};">
+            <div class="team-ctrl-head">
+              <div class="team-ctrl-name">${esc(t.name)}</div>
+              <div class="team-ctrl-score">${t.score}</div>
+            </div>
+            <div class="grid-2">
+              <button class="btn btn-success btn-sm sc-add" data-id="${t.id}">+${state.inc}</button>
+              <button class="btn btn-danger btn-sm sc-sub" data-id="${t.id}">-${state.dec}</button>
+            </div>
+          </div>
+        `).join('');
+
+        sl.querySelectorAll('.sc-add').forEach((b) => b.onclick = () => addScore(b.dataset.id, state.inc));
+        sl.querySelectorAll('.sc-sub').forEach((b) => b.onclick = () => addScore(b.dataset.id, -state.dec));
+
+        const te = document.getElementById('teams-editor');
+        te.innerHTML = state.teams.map((t, i) => `
+          <div class="team-ctrl" style="border-left:4px solid ${t.color};">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:12px;">Tim #${i + 1}</strong>
+              <button class="btn btn-danger btn-sm t-del" data-id="${t.id}">Hapus</button>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label>Nama Grup / Tim</label>
+                <input type="text" class="t-name" data-id="${t.id}" value="${esc(t.name)}">
+              </div>
+              <div>
+                <label>Warna</label>
+                <input type="color" class="t-color" data-id="${t.id}" value="${t.color}">
+              </div>
+            </div>
+          </div>
+        `).join('');
+
+        te.querySelectorAll('.t-name').forEach((inp) => {
+          inp.oninput = () => {
+            const t = state.teams.find((x) => x.id === inp.dataset.id);
+            if (t) { t.name = inp.value; saveAndSync(); }
+          };
+        });
+        te.querySelectorAll('.t-color').forEach((inp) => {
+          inp.oninput = () => {
+            const t = state.teams.find((x) => x.id === inp.dataset.id);
+            if (t) { t.color = inp.value; saveAndSync(); }
+          };
+        });
+        te.querySelectorAll('.t-del').forEach((btn) => {
+          btn.onclick = () => {
+            if (state.teams.length <= 1) return alert('Minimal 1 tim.');
+            state.teams = state.teams.filter((x) => x.id !== btn.dataset.id);
+            saveAndSync(true);
+            syncUI();
+          };
+        });
+
+        syncNavigatorInputs();
+      }
+
+      function syncNavigatorInputs() {
+        const isT = selectedNav === 'timer';
+        const cfg = isT ? state.pos.timer : (state.mode === 'full' ? state.pos.full : state.pos.bottom);
+        document.getElementById('nav-target').value = selectedNav;
+        document.getElementById('nav-x').value = cfg.x;
+        document.getElementById('nav-y').value = cfg.y;
+
+        if (isT) {
+          document.getElementById('nav-w-label').textContent = 'Nonaktif (Timer)';
+          document.getElementById('nav-w').disabled = true;
+          document.getElementById('nav-w').value = '';
+          document.getElementById('nav-s-label').textContent = 'Ukuran Font Timer (px)';
+          document.getElementById('nav-scale').value = cfg.size;
+        } else {
+          document.getElementById('nav-w-label').textContent = 'Lebar Area Grup (px)';
+          document.getElementById('nav-w').disabled = false;
+          document.getElementById('nav-w').value = cfg.w;
+          document.getElementById('nav-s-label').textContent = 'Skala Teks (%)';
+          document.getElementById('nav-scale').value = cfg.scale;
+        }
+      }
+
+      function addScore(id, delta) {
+        const t = state.teams.find((x) => x.id === id);
+        if (!t) return;
+        t.score += delta;
+        state.history.push({ id, delta });
+        if (state.history.length > 50) state.history.shift();
+        saveAndSync(true);
+        syncUI();
+      }
+
+      function initAdmin() {
+        updateScale();
+
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          btn.onclick = () => {
+            document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+            document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById(btn.dataset.tab).classList.add('active');
+          };
+        });
+
+        document.querySelectorAll('.mobile-nav-btn').forEach((btn) => {
+          btn.onclick = () => {
+            document.querySelectorAll('.mobile-nav-btn').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('workspace').setAttribute('data-mview', btn.dataset.mview);
+            if (btn.dataset.mview === 'preview') requestAnimationFrame(updateScale);
+          };
+        });
+
+        document.getElementById('btn-mode-bottom').onclick = () => { state.mode = 'bottom'; saveAndSync(true); syncUI(); };
+        document.getElementById('btn-mode-full').onclick = () => { state.mode = 'full'; saveAndSync(true); syncUI(); };
+
+        document.getElementById('btn-open-overlay').onclick = () => {
+          const u = new URL(window.location.href);
+          u.searchParams.set('mode', 'overlay');
+          window.open(u.toString(), '_blank', 'width=1280,height=720');
+        };
+
+        document.getElementById('btn-reset-all').onclick = () => {
+          if (confirm('Reset semua data ke awal (termasuk di semua perangkat)?')) {
+            state = defaultState();
+            saveAndSync(true);
+            syncUI();
+          }
+        };
+
+        // Timer
+        document.getElementById('t-start').onclick = () => {
+          const total = (parseInt(document.getElementById('in-min').value, 10) || 0) * 60 + (parseInt(document.getElementById('in-sec').value, 10) || 0);
+          if (total <= 0) return;
+          state.timer = { initial: total, remaining: total, running: true, endTs: Date.now() + total * 1000, bellPlayed: false };
+          saveAndSync(true);
+        };
+        document.getElementById('t-pause').onclick = () => {
+          if (!state.timer.running) return;
+          state.timer.remaining = getRemaining();
+          state.timer.running = false;
+          state.timer.endTs = null;
+          saveAndSync(true);
+        };
+        document.getElementById('t-resume').onclick = () => {
+          if (state.timer.running || state.timer.remaining <= 0) return;
+          state.timer.running = true;
+          state.timer.endTs = Date.now() + state.timer.remaining * 1000;
+          saveAndSync(true);
+        };
+        document.getElementById('t-reset').onclick = () => {
+          const total = (parseInt(document.getElementById('in-min').value, 10) || 0) * 60 + (parseInt(document.getElementById('in-sec').value, 10) || 0);
+          state.timer = { initial: total, remaining: total, running: false, endTs: null, bellPlayed: false };
+          saveAndSync(true);
+        };
+
+        // Audio Buzzer Controls
+        document.getElementById('chk-sound').onchange = (e) => {
+          state.soundEnabled = e.target.checked;
+          saveAndSync(true);
+        };
+        document.getElementById('btn-test-bell').onclick = () => {
+          state.bellTriggerId = Date.now();
+          lastBellTriggerSeen = state.bellTriggerId;
+          playBuzzer();
+          saveAndSync(true);
+        };
+        document.getElementById('in-bell-file').onchange = (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          if (file.size > 512000) {
+            alert('Ukuran audio terlalu besar (maks. 500KB).');
+            e.target.value = '';
+            return;
+          }
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            state.customBell = ev.target.result;
+            saveAndSync(true);
+            alert('Audio buzzer kustom berhasil disimpan & disinkronkan ke semua perangkat!');
+          };
+          reader.readAsDataURL(file);
+        };
+        document.getElementById('btn-clear-bell').onclick = () => {
+          state.customBell = '';
+          document.getElementById('in-bell-file').value = '';
+          saveAndSync(true);
+        };
+
+        // Custom Inc / Dec
+        document.getElementById('in-inc').oninput = (e) => { state.inc = parseInt(e.target.value, 10) || 0; saveAndSync(); syncUI(); };
+        document.getElementById('in-dec').oninput = (e) => { state.dec = parseInt(e.target.value, 10) || 0; saveAndSync(); syncUI(); };
+
+        document.getElementById('btn-undo').onclick = () => {
+          const last = state.history.pop();
+          if (!last) return;
+          const t = state.teams.find((x) => x.id === last.id);
+          if (t) t.score -= last.delta;
+          saveAndSync(true);
+          syncUI();
+        };
+
+        document.getElementById('btn-reset-scores').onclick = () => {
+          if (!confirm('Reset semua skor ke 0?')) return;
+          state.teams.forEach((t) => (t.score = 0));
+          state.history = [];
+          saveAndSync(true);
+          syncUI();
+        };
+
+        document.getElementById('btn-add-team').onclick = () => {
+          const colors = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6'];
+          const n = state.teams.length + 1;
+          state.teams.push({
+            id: 't_' + Date.now(),
+            name: `TIM ${String.fromCharCode(64 + n)}`,
+            score: 0,
+            color: colors[(n - 1) % colors.length]
+          });
+          saveAndSync(true);
+          syncUI();
+        };
+
+        // Navigator Controls
+        document.getElementById('nav-target').onchange = (e) => { selectedNav = e.target.value; syncNavigatorInputs(); };
+        document.querySelectorAll('.dpad-btn').forEach((btn) => {
+          btn.onclick = () => {
+            const step = parseInt(document.getElementById('nav-step').value, 10) || 20;
+            const cfg = selectedNav === 'timer'
+              ? state.pos.timer
+              : (state.mode === 'full' ? state.pos.full : state.pos.bottom);
+            const dir = btn.dataset.dir;
+            if (dir === 'up') cfg.y = Math.max(0, cfg.y - step);
+            if (dir === 'down') cfg.y = Math.min(1080, cfg.y + step);
+            if (dir === 'left') cfg.x = Math.max(0, cfg.x - step);
+            if (dir === 'right') cfg.x = Math.min(1920, cfg.x + step);
+            if (dir === 'center') cfg.x = 960;
+            saveAndSync();
+            syncNavigatorInputs();
+          };
+        });
+
+        document.getElementById('nav-x').oninput = (e) => {
+          (selectedNav === 'timer' ? state.pos.timer : (state.mode === 'full' ? state.pos.full : state.pos.bottom)).x = parseInt(e.target.value, 10) || 0;
+          saveAndSync();
+        };
+        document.getElementById('nav-y').oninput = (e) => {
+          (selectedNav === 'timer' ? state.pos.timer : (state.mode === 'full' ? state.pos.full : state.pos.bottom)).y = parseInt(e.target.value, 10) || 0;
+          saveAndSync();
+        };
+        document.getElementById('nav-w').oninput = (e) => {
+          if (selectedNav === 'timer') return;
+          (state.mode === 'full' ? state.pos.full : state.pos.bottom).w = parseInt(e.target.value, 10) || 400;
+          saveAndSync();
+        };
+        document.getElementById('nav-scale').oninput = (e) => {
+          const val = parseInt(e.target.value, 10) || 50;
+          if (selectedNav === 'timer') state.pos.timer.size = val;
+          else (state.mode === 'full' ? state.pos.full : state.pos.bottom).scale = val;
+          saveAndSync();
+        };
+
+        document.getElementById('btn-reset-pos').onclick = () => {
+          state.pos = defaultState().pos;
+          saveAndSync(true);
+          syncNavigatorInputs();
+        };
+
+        document.getElementById('chk-show-timer').onchange = (e) => { state.showTimer = e.target.checked; saveAndSync(true); };
+        document.getElementById('chk-show-groups').onchange = (e) => { state.showGroups = e.target.checked; saveAndSync(true); };
+
+        syncUI();
+      }
+
+      if (isOverlay) {
+        document.body.classList.add('overlay-mode');
+        document.getElementById('admin-app').style.display = 'none';
+        document.getElementById('overlay-app').style.display = 'block';
+        renderOverlay();
+      } else {
+        initAdmin();
+        renderOverlay();
+      }
+    })();
+  </script>
+</body>
+</html>
