@@ -45,8 +45,12 @@
       overflow: hidden;
     }
 
+    /* Transparansi penuh untuk html & body saat mode overlay (?mode=overlay) */
+    html.overlay-mode,
+    html:has(body.overlay-mode),
     body.overlay-mode {
       background: transparent !important;
+      background-color: rgba(0, 0, 0, 0) !important;
       overflow: hidden !important;
     }
 
@@ -450,7 +454,7 @@
       transform-origin: top left;
     }
 
-    /* Overlay Mode Auto-Fit (Pas di Laptop, HP, dan OBS 1920x1080) */
+    /* Overlay Mode Auto-Fit (100% Transparan & Pas di Laptop, HP, dan OBS 1920x1080) */
     body.overlay-mode #overlay-app {
       position: fixed;
       inset: 0;
@@ -461,11 +465,16 @@
       justify-content: center;
       overflow: hidden;
       background: transparent !important;
+      background-color: rgba(0, 0, 0, 0) !important;
     }
 
-    body.overlay-mode .fit-box {
+    body.overlay-mode .fit-box,
+    body.overlay-mode .scaler,
+    body.overlay-mode .canvas-1080 {
       border: none !important;
       background: transparent !important;
+      background-color: rgba(0, 0, 0, 0) !important;
+      background-image: none !important;
       box-shadow: none !important;
     }
 
@@ -1303,6 +1312,7 @@
       }
 
       if (isOverlay) {
+        document.documentElement.classList.add('overlay-mode');
         document.body.classList.add('overlay-mode');
         document.getElementById('admin-app').style.display = 'none';
         document.getElementById('overlay-app').style.display = 'flex';
