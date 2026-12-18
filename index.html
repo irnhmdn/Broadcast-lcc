@@ -1,4 +1,4 @@
- <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
@@ -450,18 +450,23 @@
       transform-origin: top left;
     }
 
-    body.overlay-mode .fit-box {
+    /* Overlay Mode Auto-Fit (Pas di Laptop, HP, dan OBS 1920x1080) */
+    body.overlay-mode #overlay-app {
       position: fixed;
-      top: 0;
-      left: 0;
-      width: 1920px !important;
-      height: 1080px !important;
-      border: none !important;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
       background: transparent !important;
     }
 
-    body.overlay-mode .scaler {
-      transform: none !important;
+    body.overlay-mode .fit-box {
+      border: none !important;
+      background: transparent !important;
+      box-shadow: none !important;
     }
 
     .canvas-1080 {
@@ -606,7 +611,7 @@
                 <label>Upload Buzzer Custom (MP3/WAV maks. 500KB, opsional)</label>
                 <div style="display:flex; gap:6px; align-items:center;">
                   <input type="file" id="in-bell-file" accept="audio/*">
-                  <button class="btn btn-ghost btn-sm" id="btn-clear-bell">Default</button>
+                  <button class="btn btn-ghost btn-sm" id="btn-clear-bell" title="Kembali ke bel bawaan">Default</button>
                 </div>
               </div>
             </div>
@@ -743,8 +748,8 @@
 
   <!-- STANDALONE OVERLAY (?mode=overlay) -->
   <div id="overlay-app" style="display:none;">
-    <div class="fit-box">
-      <div class="scaler">
+    <div class="fit-box" id="ov-fit-box">
+      <div class="scaler" id="ov-scaler">
         <div class="canvas-1080" id="overlay-canvas"></div>
       </div>
     </div>
@@ -816,7 +821,6 @@
         el.textContent = text;
       }
 
-      // Simpan ke localStorage & kirim ke Firestore (dengan debounce ringan agar hemat kuota write)
       function saveAndSync(immediate = false) {
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
         renderOverlay();
@@ -839,13 +843,11 @@
         }
       }
 
-      // Dengarkan perubahan real-time dari Firestore (antar HP ↔ Laptop ↔ OBS)
       docRef.onSnapshot((snap) => {
         if (snap.exists) {
           const remote = snap.data();
           state = { ...defaultState(), ...remote };
 
-          // Jika ada trigger bunyi bel baru dari Admin
           if (remote.bellTriggerId && remote.bellTriggerId !== lastBellTriggerSeen) {
             if (lastBellTriggerSeen !== 0) {
               playBuzzer();
@@ -857,7 +859,6 @@
           if (!isOverlay) syncUI();
           setSyncStatus('online', '● Firestore Online');
         } else if (!isOverlay) {
-          // Dokumen belum ada di Firestore: buat pertama kali
           saveAndSync(true);
         }
       }, (err) => {
@@ -994,14 +995,19 @@
       }
 
       /* ----------------------------------------------------------------------
-         5. AUTO-SCALE PREVIEW (DESKTOP & HP)
+         5. AUTO-SCALE PREVIEW & LIVE OVERLAY (LAPTOP, HP & OBS 1920x1080)
          ---------------------------------------------------------------------- */
       function updateScale() {
-        const vp = document.getElementById('viewport');
-        const fit = document.getElementById('fit-box');
-        const sc = document.getElementById('scaler');
-        if (!vp || !fit || !sc || isOverlay) return;
-        const s = Math.min((vp.clientWidth - 24) / 1920, (vp.clientHeight - 24) / 1080, 1);
+        const vp = isOverlay ? document.getElementById('overlay-app') : document.getElementById('viewport');
+        const fit = isOverlay ? document.getElementById('ov-fit-box') : document.getElementById('fit-box');
+        const sc = isOverlay ? document.getElementById('ov-scaler') : document.getElementById('scaler');
+        if (!vp || !fit || !sc) return;
+
+        const pad = isOverlay ? 0 : 24;
+        const w = vp.clientWidth || window.innerWidth;
+        const h = vp.clientHeight || window.innerHeight;
+        const s = Math.min((w - pad) / 1920, (h - pad) / 1080);
+
         fit.style.width = Math.round(1920 * s) + 'px';
         fit.style.height = Math.round(1080 * s) + 'px';
         sc.style.transform = `scale(${s})`;
@@ -1299,7 +1305,8 @@
       if (isOverlay) {
         document.body.classList.add('overlay-mode');
         document.getElementById('admin-app').style.display = 'none';
-        document.getElementById('overlay-app').style.display = 'block';
+        document.getElementById('overlay-app').style.display = 'flex';
+        updateScale();
         renderOverlay();
       } else {
         initAdmin();
